@@ -1,4 +1,5 @@
 import "./echo";
+import { createMeasurementTimer } from "./measurement-timer";
 import { startVideoDiagnostics } from "./video-diagnostics";
 import { roomId, sendSignal } from "./video-signals";
 
@@ -7,6 +8,7 @@ const stopButton = document.getElementById("stop");
 const videoElement = document.getElementById("webcam");
 const videoError = document.getElementById("videoError");
 const diagnosticsPanel = document.getElementById("videoDiagnostics");
+const measurementTimerPanel = document.getElementById("measurementTimer");
 
 let activeSession = null;
 
@@ -21,6 +23,9 @@ async function startVideo() {
         offerRequest: null,
         localCandidates: [],
         remoteCandidates: [],
+        measurementTimer: createMeasurementTimer(measurementTimerPanel, {
+            audible: true,
+        }),
     };
 
     activeSession = session;
@@ -33,9 +38,17 @@ async function startVideo() {
     peer.addEventListener("connectionstatechange", () => {
         if (activeSession !== session) return;
 
-        if (peer.connectionState === "connected" && !session.finishDiagnostics) {
-            session.finishDiagnostics = startVideoDiagnostics(peer, diagnosticsPanel);
+        if (
+            peer.connectionState === "connected" &&
+            !session.finishDiagnostics
+        ) {
+            session.measurementTimer.start();
+            session.finishDiagnostics = startVideoDiagnostics(
+                peer,
+                diagnosticsPanel,
+            );
         } else if (peer.connectionState === "failed") {
+            session.measurementTimer.stop();
             session.finishDiagnostics?.();
         }
     });
@@ -52,7 +65,11 @@ async function startVideo() {
 
     try {
         const stream = await navigator.mediaDevices.getUserMedia({
-            video: { width: 640, height: 480 },
+            video: {
+                width: { ideal: 1280 },
+                height: { ideal: 720 },
+                frameRate: { ideal: 30, max: 30 },
+            },
             audio: false,
         });
 
@@ -79,7 +96,8 @@ async function startVideo() {
 
         console.error("Error starting video", error);
         await stopVideo();
-        videoError.textContent = "Pokretanje videa nije uspjelo. Pokušaj ponovo.";
+        videoError.textContent =
+            "Pokretanje videa nije uspjelo. Pokušaj ponovo.";
     }
 }
 
@@ -102,6 +120,7 @@ async function stopVideo() {
 
     activeSession = null;
     stopButton.disabled = true;
+    session.measurementTimer.stop();
     session.finishDiagnostics?.();
     videoElement.srcObject?.getTracks().forEach((track) => track.stop());
     videoElement.srcObject = null;
@@ -115,7 +134,8 @@ async function stopVideo() {
         }
     } catch (error) {
         console.error("Error sending stop signal", error);
-        videoError.textContent = "Kamera je ugašena, ali signal za prekid nije poslan.";
+        videoError.textContent =
+            "Kamera je ugašena, ali signal za prekid nije poslan.";
     } finally {
         sendButton.disabled = false;
     }
@@ -124,8 +144,10 @@ async function stopVideo() {
 window.Echo.channel(`webrtc.${roomId}`).listen("WebRTCSignal", async (data) => {
     const session = activeSession;
     const { answer, candidate, sessionId, receiverId = "legacy" } = data.signal;
-    if (data.senderId !== "receiver" || !session || sessionId !== session.id) return;
-    if (session.receiverId !== null && receiverId !== session.receiverId) return;
+    if (data.senderId !== "receiver" || !session || sessionId !== session.id)
+        return;
+    if (session.receiverId !== null && receiverId !== session.receiverId)
+        return;
 
     const { peer } = session;
     try {

@@ -54,6 +54,8 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    'serve_built_assets' => (bool) env('APP_SERVE_BUILT_ASSETS', false),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

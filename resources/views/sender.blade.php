@@ -9,6 +9,8 @@
 @section('content')
     <p class="mt-2 text-sm leading-6 text-slate-600">Ovdje ćeš vidjeti pregled svoje kamere.</p>
 
+    @include('measurement-timer')
+
     <video id="webcam" class="mt-5 aspect-4/3 w-full rounded-xl bg-slate-900 object-contain" aria-label="Pregled kamere" autoplay playsinline muted width="640" height="480"></video>
 
     <div class="mt-5 flex flex-wrap gap-3">

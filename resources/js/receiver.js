@@ -1,8 +1,10 @@
 import "./echo";
+import { createMeasurementTimer } from "./measurement-timer";
 import { roomId, sendSignal } from "./video-signals";
 
 const streamDisplay = document.getElementById("streamDisplay");
 const receiverStatus = document.getElementById("receiverStatus");
+const measurementTimerPanel = document.getElementById("measurementTimer");
 const receiverId = crypto.getRandomValues(new Uint32Array(4)).join("-");
 let activeSession = null;
 
@@ -11,6 +13,7 @@ streamDisplay.addEventListener("playing", () => {
 });
 
 function closeSession() {
+    activeSession?.measurementTimer.stop();
     activeSession?.peer.close();
     activeSession = null;
     streamDisplay.srcObject = null;
@@ -20,7 +23,12 @@ function openSession(id) {
     closeSession();
 
     const peer = new RTCPeerConnection();
-    const session = { id, peer, pendingCandidates: [] };
+    const session = {
+        id,
+        peer,
+        pendingCandidates: [],
+        measurementTimer: createMeasurementTimer(measurementTimerPanel),
+    };
     activeSession = session;
     receiverStatus.textContent = "Ponuda je primljena. Uspostavljanje video veze…";
 
@@ -28,10 +36,14 @@ function openSession(id) {
         if (activeSession !== session) return;
 
         if (peer.connectionState === "failed") {
+            session.measurementTimer.stop();
             receiverStatus.textContent = "Ponuda je primljena, ali WebRTC veza nije uspostavljena.";
             console.warn("Receiver WebRTC connection failed", peer.iceConnectionState);
-        } else if (peer.connectionState === "connected" && streamDisplay.paused) {
-            receiverStatus.textContent = "Video veza je uspostavljena. Čekanje na sliku…";
+        } else if (peer.connectionState === "connected") {
+            session.measurementTimer.start();
+            if (streamDisplay.paused) {
+                receiverStatus.textContent = "Video veza je uspostavljena. Čekanje na sliku…";
+            }
         }
     });
 
